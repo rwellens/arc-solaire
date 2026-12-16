@@ -1,0 +1,35 @@
+# Arc solaire
+
+Cadran Connect IQ perso pour la Garmin Epix 2 : course du soleil en arc (lever, coucher, position du moment), date, heure en grand, fréquence cardiaque, pas avec objectif, temps de récupération, batterie. Mode toujours allumé sobre (peu de pixels, léger décalage chaque minute contre le marquage).
+
+Maquette et directions : https://claude.ai/artifact/Ek9tR9teZ3dJCMSJU9K2fs
+
+## Construire
+
+1. Installer Java (`brew install --cask temurin`) et le [SDK Manager Connect IQ](https://developer.garmin.com/connect-iq/sdk/), se connecter avec le compte Garmin, télécharger le dernier SDK et l'appareil **epix 2**.
+2. `./build.sh` → `bin/ArcSolaire.prg` (la clé de signature est créée au premier lancement, hors Git).
+3. Simulateur : `"$(cat ~/Library/Application\ Support/Garmin/ConnectIQ/current-sdk.cfg)/bin/connectiq"` puis `monkeydo bin/ArcSolaire.prg epix2`.
+
+## Installer sur la montre
+
+Brancher la montre en USB. Sur Mac, elle parle MTP : passer par [OpenMTP](https://openmtp.ganeshrvel.com). Copier `bin/ArcSolaire.prg` dans `GARMIN/APPS/`, débrancher, puis choisir « Arc solaire » dans les cadrans.
+
+## Réglages
+
+Couleur d'accent (ambre, glacier, corail, blanc) depuis Garmin Connect, uniquement si le cadran passe par le Store ; en sideload, l'accent reste ambre (propriété `Accent` dans `resources/settings/properties.xml`).
+
+## Données
+
+| Zone | Source |
+|---|---|
+| Lever, coucher | `Weather.getSunrise/getSunset` (API 3.3), position : GPS d'activité, sinon station météo, sinon dernière position gardée |
+| FC | `Activity.getActivityInfo().currentHeartRate`, sinon dernier échantillon de l'historique |
+| Pas | `ActivityMonitor.getInfo().steps` et `stepGoal` |
+| Récupération | `ActivityMonitor.Info.timeToRecovery` (heures) ; « -- » si la montre ne l'expose pas |
+| Batterie | `System.getSystemStats().battery` |
+
+## À vérifier au premier essai
+
+- Pas encore compilé : le SDK n'est pas installé sur la machine où il a été écrit.
+- Polices vectorielles (`RobotoCondensedBold`) : repli automatique sur les polices intégrées si l'Epix 2 ne les a pas.
+- Temps de récupération exposé ou non par le firmware.

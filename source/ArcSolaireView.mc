@@ -1,0 +1,396 @@
+import Toybox.Activity;
+import Toybox.ActivityMonitor;
+import Toybox.Application;
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Math;
+import Toybox.Position;
+import Toybox.System;
+import Toybox.Time;
+import Toybox.Time.Gregorian;
+import Toybox.WatchUi;
+import Toybox.Weather;
+
+// Layout is designed on a 454 px grid and scaled to the real screen (416 px on the Epix 2).
+class ArcSolaireView extends WatchUi.WatchFace {
+
+    private const ACCENTS = [0xF5A524, 0x5EC8F2, 0xFF6B5A, 0xE9EBEE];
+    private const TRACK = 0x24282E;
+    private const TEXT = 0xFFFFFF;
+    private const SOFT = 0xC9CDD3;
+    private const MUTED = 0x8B929C;
+    private const DAYS = ["DIMANCHE", "LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI"];
+    private const MONTHS = ["JANV", "FÉVR", "MARS", "AVR", "MAI", "JUIN", "JUIL", "AOÛT", "SEPT", "OCT", "NOV", "DÉC"];
+
+    private var _s = 1.0;
+    private var _cx = 227;
+    private var _cy = 227;
+    private var _sleeping = false;
+
+    private var _timeFont;
+    private var _timeThinFont;
+    private var _metricFont;
+    private var _dateFont;
+    private var _smallFont;
+    private var _labelFont;
+
+    // Sun times are computed once a day (or until a location is known).
+    private var _sunDay = -1;
+    private var _sunrise = null;
+    private var _sunset = null;
+    private var _nextSunrise = null;
+
+    function initialize() {
+        WatchFace.initialize();
+    }
+
+    function onLayout(dc as Dc) as Void {
+        _cx = dc.getWidth() / 2;
+        _cy = dc.getHeight() / 2;
+        _s = dc.getWidth() / 454.0;
+        _timeFont = font(["RobotoCondensedBold", "RobotoBold"], 128, Graphics.FONT_NUMBER_THAI_HOT);
+        _timeThinFont = font(["RobotoCondensedRegular", "RobotoRegular"], 128, Graphics.FONT_NUMBER_THAI_HOT);
+        _metricFont = font(["RobotoCondensedRegular", "RobotoRegular"], 34, Graphics.FONT_SMALL);
+        _dateFont = font(["RobotoCondensedBold", "RobotoBold"], 22, Graphics.FONT_XTINY);
+        _smallFont = font(["RobotoCondensedRegular", "RobotoRegular"], 22, Graphics.FONT_XTINY);
+        _labelFont = font(["RobotoCondensedRegular", "RobotoRegular"], 15, Graphics.FONT_XTINY);
+    }
+
+    function onEnterSleep() as Void {
+        _sleeping = true;
+        WatchUi.requestUpdate();
+    }
+
+    function onExitSleep() as Void {
+        _sleeping = false;
+        WatchUi.requestUpdate();
+    }
+
+    function onUpdate(dc as Dc) as Void {
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        dc.clear();
+        if (dc has :setAntiAlias) {
+            dc.setAntiAlias(true);
+        }
+
+        var now = Time.now();
+        var date = Gregorian.info(now, Time.FORMAT_SHORT);
+        var clock = System.getClockTime();
+        updateSun(now, date.day);
+        var accent = accentColor();
+
+        if (_sleeping && System.getDeviceSettings().requiresBurnInProtection) {
+            drawAlwaysOn(dc, now, date, clock, accent);
+            return;
+        }
+
+        drawSun(dc, now, accent);
+        drawDate(dc, date, accent, TEXT);
+        drawTime(dc, clock, _timeFont, TEXT, 0, 0);
+        drawMetrics(dc, accent);
+        drawBattery(dc);
+    }
+
+    // Always-on mode on AMOLED: few lit pixels, the whole face shifts a little every minute.
+    private function drawAlwaysOn(dc, now, date, clock, accent) {
+        var dx = ((clock.min % 5) - 2) * p(2);
+        var dy = (((clock.min / 5) % 5) - 2) * p(2);
+        var r = p(202);
+
+        dc.setColor(0x33373E, Graphics.COLOR_TRANSPARENT);
+        for (var a = 150; a >= 30; a -= 10) {
+            var pt = polar(a, r);
+            dc.fillCircle(pt[0] + dx, pt[1] + dy, p(1.5));
+        }
+        var f = dayFraction(now);
+        if (f != null) {
+            var sun = polar(150 - 120 * f, r);
+            dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(p(2));
+            dc.drawCircle(sun[0] + dx, sun[1] + dy, p(7));
+        }
+
+        var text = DAYS[date.day_of_week - 1].substring(0, 3) + " " + date.day.format("%d") + " " + MONTHS[date.month - 1];
+        dc.setColor(MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(_cx + dx, p(172) + dy, _smallFont, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        drawTime(dc, clock, _timeThinFont, 0x9AA0A8, dx, dy);
+    }
+
+    private function drawSun(dc, now, accent) {
+        var r = p(202);
+        dc.setPenWidth(p(7));
+        dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(_cx, _cy, r, Graphics.ARC_CLOCKWISE, 150, 30);
+
+        var f = dayFraction(now);
+        if (f != null) {
+            var angle = 150 - 120 * f;
+            dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
+            if (f > 0.01) {
+                dc.drawArc(_cx, _cy, r, Graphics.ARC_CLOCKWISE, 150, angle.toNumber());
+            }
+            var sun = polar(angle, r);
+            dc.setColor(blend(accent, 0.25), Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(sun[0], sun[1], p(17));
+            dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(sun[0], sun[1], p(10));
+        }
+
+        // At night the left label shows the next sunrise, in the accent color.
+        var night = (f == null);
+        var rise = _sunrise;
+        if (night && _sunset != null && now.value() > _sunset.value()) {
+            rise = _nextSunrise;
+        }
+        var y = p(153);
+        var tri = p(6);
+        dc.setColor(night ? accent : SOFT, Graphics.COLOR_TRANSPARENT);
+        var lx = p(72);
+        dc.fillPolygon([[lx, y + tri / 2], [lx + tri * 2, y + tri / 2], [lx + tri, y - tri / 2]]);
+        dc.drawText(lx + tri * 3, y, _smallFont, hhmm(rise), Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        dc.setColor(SOFT, Graphics.COLOR_TRANSPARENT);
+        var rx = p(382);
+        dc.fillPolygon([[rx, y - tri / 2], [rx - tri * 2, y - tri / 2], [rx - tri, y + tri / 2]]);
+        dc.drawText(rx - tri * 3, y, _smallFont, hhmm(_sunset), Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    private function drawDate(dc, date, accent, color) {
+        var weekday = DAYS[date.day_of_week - 1];
+        var dayMonth = date.day.format("%d") + " " + MONTHS[date.month - 1];
+        var gap = p(10);
+        var w1 = dc.getTextWidthInPixels(weekday, _dateFont);
+        var w2 = dc.getTextWidthInPixels(dayMonth, _dateFont);
+        var x = _cx - (w1 + gap + w2) / 2;
+        var y = p(172);
+        dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, _dateFont, weekday, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x + w1 + gap, y, _dateFont, dayMonth, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    private function drawTime(dc, clock, timeFont, color, dx, dy) {
+        var text = clock.hour.format("%02d") + ":" + clock.min.format("%02d");
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(_cx + dx, p(232) + dy, timeFont, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    private function drawMetrics(dc, accent) {
+        var hr = heartRate();
+        var am = ActivityMonitor.getInfo();
+        var steps = (am.steps != null) ? am.steps : 0;
+        var goal = (am.stepGoal != null && am.stepGoal > 0) ? am.stepGoal : 10000;
+        var recovery = null;
+        if (am has :timeToRecovery) {
+            recovery = am.timeToRecovery;
+        }
+
+        var xs = [p(132), _cx, p(322)];
+        var iconY = p(302);
+        var size = p(20);
+        dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
+        drawHeart(dc, xs[0], iconY, size);
+        drawSteps(dc, xs[1], iconY, size);
+        drawRecovery(dc, xs[2], iconY, size);
+
+        metric(dc, xs[0], (hr != null) ? hr.toString() : "--", "BPM");
+        metric(dc, xs[1], thousands(steps), "PAS");
+        metric(dc, xs[2], (recovery != null) ? recovery.toString() + " h" : "--", "RÉCUP");
+
+        // Step goal progress under the steps
+        var bw = p(60);
+        var bh = p(4);
+        var bx = _cx - bw / 2;
+        var by = p(372);
+        dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(bx, by, bw, bh, bh / 2);
+        var ratio = steps.toFloat() / goal;
+        if (ratio > 1) {
+            ratio = 1;
+        }
+        if (ratio > 0.02) {
+            dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(bx, by, (bw * ratio).toNumber(), bh, bh / 2);
+        }
+    }
+
+    private function metric(dc, x, value, label) {
+        dc.setColor(TEXT, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, p(336), _metricFont, value, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, p(360), _labelFont, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    private function drawBattery(dc) {
+        var battery = System.getSystemStats().battery;
+        var color = 0x4FD18B;
+        if (battery < 15) {
+            color = 0xFF5A4F;
+        } else if (battery < 30) {
+            color = 0xF5A524;
+        }
+        var r = p(202);
+        dc.setPenWidth(p(6));
+        dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(_cx, _cy, r, Graphics.ARC_COUNTER_CLOCKWISE, 242, 298);
+        if (battery >= 2) {
+            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+            dc.drawArc(_cx, _cy, r, Graphics.ARC_COUNTER_CLOCKWISE, 242, 242 + (56 * battery / 100).toNumber());
+        }
+        dc.setColor(SOFT, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(_cx, p(403), _smallFont, battery.toNumber().toString() + " %", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    // --- icons, drawn with primitives so they stay sharp at any size
+
+    private function drawHeart(dc, x, y, s) {
+        var r = s * 0.28;
+        dc.fillCircle(x - s * 0.25, y - s * 0.12, r);
+        dc.fillCircle(x + s * 0.25, y - s * 0.12, r);
+        dc.fillPolygon([[x - s * 0.52, y - s * 0.02], [x + s * 0.52, y - s * 0.02], [x, y + s * 0.5]]);
+    }
+
+    private function drawSteps(dc, x, y, s) {
+        dc.fillEllipse(x - s * 0.22, y - s * 0.2, s * 0.15, s * 0.24);
+        dc.fillCircle(x - s * 0.22, y + s * 0.18, s * 0.1);
+        dc.fillEllipse(x + s * 0.22, y - s * 0.02, s * 0.15, s * 0.24);
+        dc.fillCircle(x + s * 0.22, y + s * 0.36, s * 0.1);
+    }
+
+    private function drawRecovery(dc, x, y, s) {
+        var r = s * 0.42;
+        dc.setPenWidth(p(2.5));
+        dc.drawArc(x, y, r, Graphics.ARC_CLOCKWISE, 110, 150);
+        var tip = [x + r * Math.cos(Math.toRadians(110)), y - r * Math.sin(Math.toRadians(110))];
+        dc.fillPolygon([[tip[0] - s * 0.16, tip[1] - s * 0.14], [tip[0] + s * 0.12, tip[1] - s * 0.02], [tip[0] - s * 0.1, tip[1] + s * 0.16]]);
+        dc.drawLine(x, y, x, y - s * 0.22);
+        dc.drawLine(x, y, x + s * 0.16, y + s * 0.1);
+    }
+
+    // --- data
+
+    private function heartRate() {
+        var info = Activity.getActivityInfo();
+        if (info != null && info.currentHeartRate != null) {
+            return info.currentHeartRate;
+        }
+        if (ActivityMonitor has :getHeartRateHistory) {
+            var sample = ActivityMonitor.getHeartRateHistory(1, true).next();
+            if (sample != null && sample.heartRate != ActivityMonitor.INVALID_HR_SAMPLE) {
+                return sample.heartRate;
+            }
+        }
+        return null;
+    }
+
+    // Fraction of daylight elapsed (0 at sunrise, 1 at sunset), null at night or without sun times.
+    private function dayFraction(now) {
+        if (_sunrise == null || _sunset == null) {
+            return null;
+        }
+        var t = now.value();
+        var a = _sunrise.value();
+        var b = _sunset.value();
+        if (b <= a || t < a || t > b) {
+            return null;
+        }
+        return (t - a).toFloat() / (b - a);
+    }
+
+    private function updateSun(now, day) {
+        if (day == _sunDay && _sunrise != null) {
+            return;
+        }
+        if (!(Toybox has :Weather) || !(Weather has :getSunrise)) {
+            return;
+        }
+        var loc = location();
+        if (loc == null) {
+            return;
+        }
+        _sunrise = Weather.getSunrise(loc, now);
+        _sunset = Weather.getSunset(loc, now);
+        _nextSunrise = Weather.getSunrise(loc, now.add(new Time.Duration(Gregorian.SECONDS_PER_DAY)));
+        _sunDay = day;
+    }
+
+    // Last known position: activity GPS, then the weather station, then the saved one.
+    private function location() {
+        var loc = null;
+        var info = Activity.getActivityInfo();
+        if (info != null && info.currentLocation != null) {
+            loc = info.currentLocation;
+        }
+        if (loc == null && (Toybox has :Weather)) {
+            var cc = Weather.getCurrentConditions();
+            if (cc != null && cc.observationLocationPosition != null) {
+                loc = cc.observationLocationPosition;
+            }
+        }
+        if (loc != null) {
+            var deg = loc.toDegrees();
+            Application.Storage.setValue("loc", [deg[0], deg[1]]);
+            return loc;
+        }
+        var saved = Application.Storage.getValue("loc");
+        if (saved instanceof Array && saved.size() == 2) {
+            return new Position.Location({:latitude => saved[0], :longitude => saved[1], :format => :degrees});
+        }
+        return null;
+    }
+
+    // --- helpers
+
+    private function accentColor() {
+        var idx = Application.Properties.getValue("Accent");
+        if (idx instanceof Number && idx >= 0 && idx < ACCENTS.size()) {
+            return ACCENTS[idx];
+        }
+        return ACCENTS[0];
+    }
+
+    private function p(v) {
+        return (v * _s).toNumber();
+    }
+
+    private function polar(deg, r) {
+        var rad = Math.toRadians(deg);
+        return [_cx + r * Math.cos(rad), _cy - r * Math.sin(rad)];
+    }
+
+    // Mixes a color with black, keeps `k` of it (0..1).
+    private function blend(color, k) {
+        var r = (((color >> 16) & 0xFF) * k).toNumber();
+        var g = (((color >> 8) & 0xFF) * k).toNumber();
+        var b = ((color & 0xFF) * k).toNumber();
+        return (r << 16) | (g << 8) | b;
+    }
+
+    private function hhmm(moment) {
+        if (moment == null) {
+            return "--:--";
+        }
+        var i = Gregorian.info(moment, Time.FORMAT_SHORT);
+        return i.hour.format("%02d") + ":" + i.min.format("%02d");
+    }
+
+    private function thousands(n) {
+        var s = n.toString();
+        if (n < 1000) {
+            return s;
+        }
+        var cut = s.length() - 3;
+        return s.substring(0, cut) + " " + s.substring(cut, s.length());
+    }
+
+    // Scalable font when the watch has one, built-in font otherwise.
+    private function font(faces, size, fallback) {
+        if (Graphics has :getVectorFont) {
+            var f = Graphics.getVectorFont({:face => faces, :size => p(size)});
+            if (f != null) {
+                return f;
+            }
+        }
+        return fallback;
+    }
+}
