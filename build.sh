@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Builds the watch face for the Epix 2: ./build.sh [device]
+# Builds the watch face (default: epix Pro 47 mm): ./build.sh [device]
 set -euo pipefail
 cd "$(dirname "$0")"
 
-device="${1:-epix2}"
+device="${1:-epix2pro47mm}"
 cfg="$HOME/Library/Application Support/Garmin/ConnectIQ/current-sdk.cfg"
 if [[ ! -f "$cfg" ]]; then
   echo "Connect IQ SDK not found: install it with the SDK Manager (see README)." >&2

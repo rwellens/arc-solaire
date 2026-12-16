@@ -3,6 +3,7 @@
     <iq:application id="ecbb4493a4ca407e88e7b8954743bb1f" type="watchface" name="@Strings.AppName" entry="ArcSolaireApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="3.3.0">
         <iq:products>
             <iq:product id="epix2"/>
+            <iq:product id="epix2pro47mm"/>
         </iq:products>
         <iq:permissions>
             <iq:uses-permission id="Positioning"/>
