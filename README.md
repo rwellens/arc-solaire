@@ -18,11 +18,20 @@ Brancher la montre en USB. Sur Mac, elle parle MTP : passer par [OpenMTP](https:
 
 Couleur d'accent (ambre, glacier, corail, blanc) depuis Garmin Connect, uniquement si le cadran passe par le Store ; en sideload, l'accent reste ambre (propriété `Accent` dans `resources/settings/properties.xml`).
 
+## Jour et nuit
+
+L'arc du haut porte deux courses :
+
+- **Jour** (lever ≤ maintenant ≤ coucher) : le soleil ambre avance du lever (à gauche, ▲) au coucher (à droite, ▼), l'arc se remplit en ambre.
+- **Nuit** : la lune avance du dernier coucher (à gauche, ▼) au prochain lever (à droite, ▲), l'arc se remplit d'un bleu froid. Avant minuit : coucher d'aujourd'hui → lever de demain ; après minuit : coucher d'hier → lever d'aujourd'hui. Fraction = (maintenant − début) / (fin − début).
+- Toujours allumé : anneau ambre le jour, croissant en contour la nuit.
+- Les heures sont calculées quand la course en cours se termine (au lever, au coucher), pas à chaque mise à jour. Sans position connue : « --:-- » et arc vide.
+
 ## Données
 
 | Zone | Source |
 |---|---|
-| Lever, coucher | `Weather.getSunrise/getSunset` (API 3.3), position : GPS d'activité, sinon station météo, sinon dernière position gardée |
+| Lever, coucher (course du jour ou de la nuit) | `Weather.getSunrise/getSunset` (API 3.3) sur la veille, le jour et le lendemain, position : GPS d'activité, sinon station météo, sinon dernière position gardée |
 | FC (ligne entre l'arc et la date) | `Activity.getActivityInfo().currentHeartRate`, sinon dernier échantillon de l'historique |
 | Étages (métrique de gauche) | `ActivityMonitor.getInfo().floorsClimbed` ; « -- » si absent |
 | Pas (métrique du centre) | `ActivityMonitor.getInfo().steps` et `stepGoal` |
