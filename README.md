@@ -1,6 +1,6 @@
 # Arc solaire
 
-Cadran Connect IQ perso pour la Garmin epix Pro (Gen 2) 47 mm (compile aussi pour l'Epix 2) : course du soleil en arc (lever, coucher, position du moment), date, heure en grand, fréquence cardiaque, pas avec objectif, temps de récupération, batterie. Mode toujours allumé sobre (peu de pixels, léger décalage chaque minute contre le marquage).
+Cadran Connect IQ perso pour la Garmin epix Pro (Gen 2) 47 mm (compile aussi pour l'Epix 2) : course du soleil en arc (lever, coucher, position du moment), fréquence cardiaque en gros sous l'arc, date, heure en grand, étages montés, pas avec objectif, temps de récupération, batterie. Mode toujours allumé sobre (peu de pixels, léger décalage chaque minute contre le marquage).
 
 Maquette et directions : https://claude.ai/artifact/Ek9tR9teZ3dJCMSJU9K2fs
 
@@ -23,9 +23,10 @@ Couleur d'accent (ambre, glacier, corail, blanc) depuis Garmin Connect, uniqueme
 | Zone | Source |
 |---|---|
 | Lever, coucher | `Weather.getSunrise/getSunset` (API 3.3), position : GPS d'activité, sinon station météo, sinon dernière position gardée |
-| FC | `Activity.getActivityInfo().currentHeartRate`, sinon dernier échantillon de l'historique |
-| Pas | `ActivityMonitor.getInfo().steps` et `stepGoal` |
-| Récupération | `ActivityMonitor.Info.timeToRecovery` (heures) ; « -- » si la montre ne l'expose pas |
+| FC (ligne entre l'arc et la date) | `Activity.getActivityInfo().currentHeartRate`, sinon dernier échantillon de l'historique |
+| Étages (métrique de gauche) | `ActivityMonitor.getInfo().floorsClimbed` ; « -- » si absent |
+| Pas (métrique du centre) | `ActivityMonitor.getInfo().steps` et `stepGoal` |
+| Récupération (métrique de droite) | `ActivityMonitor.Info.timeToRecovery` (heures) ; « -- » si la montre ne l'expose pas |
 | Batterie | `System.getSystemStats().battery` |
 
 ## À vérifier au premier essai

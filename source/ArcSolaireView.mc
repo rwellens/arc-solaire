@@ -19,6 +19,17 @@ class ArcSolaireView extends WatchUi.WatchFace {
     private const TEXT = 0xFFFFFF;
     private const SOFT = 0xC9CDD3;
     private const MUTED = 0x8B929C;
+    // Vertical layout of the active face, on the 454 px grid.
+    private const HR_Y = 104;
+    private const DATE_Y = 137;
+    private const SUN_LABEL_Y = 157;
+    private const TIME_Y = 226;
+    private const METRIC_ICON_Y = 294;
+    private const METRIC_VALUE_Y = 326;
+    private const METRIC_LABEL_Y = 350;
+    private const STEP_BAR_Y = 363;
+    private const BATTERY_TEXT_Y = 396;
+
     private const DAYS = ["DIMANCHE", "LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI"];
     private const MONTHS = ["JANV", "FÉVR", "MARS", "AVR", "MAI", "JUIN", "JUIL", "AOÛT", "SEPT", "OCT", "NOV", "DÉC"];
 
@@ -31,6 +42,8 @@ class ArcSolaireView extends WatchUi.WatchFace {
     private var _timeThinFont;
     private var _metricFont;
     private var _dateFont;
+    private var _hrFont;
+    private var _unitFont;
     private var _smallFont;
     private var _labelFont;
 
@@ -51,7 +64,9 @@ class ArcSolaireView extends WatchUi.WatchFace {
         _timeFont = font(["RobotoCondensedBold", "RobotoBold"], 128, Graphics.FONT_NUMBER_THAI_HOT);
         _timeThinFont = font(["RobotoCondensedRegular", "RobotoRegular"], 128, Graphics.FONT_NUMBER_THAI_HOT);
         _metricFont = font(["RobotoCondensedRegular", "RobotoRegular"], 34, Graphics.FONT_SMALL);
-        _dateFont = font(["RobotoCondensedBold", "RobotoBold"], 22, Graphics.FONT_XTINY);
+        _dateFont = font(["RobotoCondensedBold", "RobotoBold"], 20, Graphics.FONT_XTINY);
+        _hrFont = font(["RobotoCondensedBold", "RobotoBold"], 40, Graphics.FONT_MEDIUM);
+        _unitFont = font(["RobotoCondensedRegular", "RobotoRegular"], 20, Graphics.FONT_XTINY);
         _smallFont = font(["RobotoCondensedRegular", "RobotoRegular"], 22, Graphics.FONT_XTINY);
         _labelFont = font(["RobotoCondensedRegular", "RobotoRegular"], 15, Graphics.FONT_XTINY);
     }
@@ -85,8 +100,9 @@ class ArcSolaireView extends WatchUi.WatchFace {
         }
 
         drawSun(dc, now, accent);
+        drawHeartRate(dc, accent);
         drawDate(dc, date, accent, TEXT);
-        drawTime(dc, clock, _timeFont, TEXT, 0, 0);
+        drawTime(dc, clock, _timeFont, TEXT, p(TIME_Y), 0, 0);
         drawMetrics(dc, accent);
         drawBattery(dc);
     }
@@ -113,7 +129,7 @@ class ArcSolaireView extends WatchUi.WatchFace {
         var text = DAYS[date.day_of_week - 1].substring(0, 3) + " " + date.day.format("%d") + " " + MONTHS[date.month - 1];
         dc.setColor(MUTED, Graphics.COLOR_TRANSPARENT);
         dc.drawText(_cx + dx, p(172) + dy, _smallFont, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        drawTime(dc, clock, _timeThinFont, 0x9AA0A8, dx, dy);
+        drawTime(dc, clock, _timeThinFont, 0x9AA0A8, p(232), dx, dy);
     }
 
     private function drawSun(dc, now, accent) {
@@ -142,7 +158,7 @@ class ArcSolaireView extends WatchUi.WatchFace {
         if (night && _sunset != null && now.value() > _sunset.value()) {
             rise = _nextSunrise;
         }
-        var y = p(153);
+        var y = p(SUN_LABEL_Y);
         var tri = p(6);
         dc.setColor(night ? accent : SOFT, Graphics.COLOR_TRANSPARENT);
         var lx = p(72);
@@ -155,6 +171,28 @@ class ArcSolaireView extends WatchUi.WatchFace {
         dc.drawText(rx - tri * 3, y, _smallFont, hhmm(_sunset), Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
+    // Heart rate between the sun arc and the date: amber heart, value, small grey unit.
+    private function drawHeartRate(dc, accent) {
+        var hr = heartRate();
+        var value = (hr != null) ? hr.toString() : "--";
+        var unit = "bpm";
+        var size = p(26);
+        var gap = p(8);
+        var unitGap = p(5);
+        var wv = dc.getTextWidthInPixels(value, _hrFont);
+        var wu = dc.getTextWidthInPixels(unit, _unitFont);
+        var x = _cx - (size + gap + wv + unitGap + wu) / 2;
+        var y = p(HR_Y);
+        dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
+        drawHeart(dc, x + size / 2, y, size);
+        x += size + gap;
+        dc.setColor(TEXT, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, _hrFont, value, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        x += wv + unitGap;
+        dc.setColor(MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y + p(4), _unitFont, unit, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
     private function drawDate(dc, date, accent, color) {
         var weekday = DAYS[date.day_of_week - 1];
         var dayMonth = date.day.format("%d") + " " + MONTHS[date.month - 1];
@@ -162,38 +200,41 @@ class ArcSolaireView extends WatchUi.WatchFace {
         var w1 = dc.getTextWidthInPixels(weekday, _dateFont);
         var w2 = dc.getTextWidthInPixels(dayMonth, _dateFont);
         var x = _cx - (w1 + gap + w2) / 2;
-        var y = p(172);
+        var y = p(DATE_Y);
         dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, y, _dateFont, weekday, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x + w1 + gap, y, _dateFont, dayMonth, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    private function drawTime(dc, clock, timeFont, color, dx, dy) {
+    private function drawTime(dc, clock, timeFont, color, y, dx, dy) {
         var text = clock.hour.format("%02d") + ":" + clock.min.format("%02d");
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(_cx + dx, p(232) + dy, timeFont, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(_cx + dx, y + dy, timeFont, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     private function drawMetrics(dc, accent) {
-        var hr = heartRate();
         var am = ActivityMonitor.getInfo();
         var steps = (am.steps != null) ? am.steps : 0;
         var goal = (am.stepGoal != null && am.stepGoal > 0) ? am.stepGoal : 10000;
+        var floors = null;
+        if (am has :floorsClimbed) {
+            floors = am.floorsClimbed;
+        }
         var recovery = null;
         if (am has :timeToRecovery) {
             recovery = am.timeToRecovery;
         }
 
         var xs = [p(132), _cx, p(322)];
-        var iconY = p(302);
+        var iconY = p(METRIC_ICON_Y);
         var size = p(20);
         dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
-        drawHeart(dc, xs[0], iconY, size);
+        drawStairs(dc, xs[0], iconY, size);
         drawSteps(dc, xs[1], iconY, size);
         drawRecovery(dc, xs[2], iconY, size);
 
-        metric(dc, xs[0], (hr != null) ? hr.toString() : "--", "BPM");
+        metric(dc, xs[0], (floors != null) ? floors.toString() : "--", "ÉTAGES");
         metric(dc, xs[1], thousands(steps), "PAS");
         metric(dc, xs[2], (recovery != null) ? recovery.toString() + " h" : "--", "RÉCUP");
 
@@ -201,7 +242,7 @@ class ArcSolaireView extends WatchUi.WatchFace {
         var bw = p(60);
         var bh = p(4);
         var bx = _cx - bw / 2;
-        var by = p(372);
+        var by = p(STEP_BAR_Y);
         dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(bx, by, bw, bh, bh / 2);
         var ratio = steps.toFloat() / goal;
@@ -216,9 +257,9 @@ class ArcSolaireView extends WatchUi.WatchFace {
 
     private function metric(dc, x, value, label) {
         dc.setColor(TEXT, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, p(336), _metricFont, value, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(x, p(METRIC_VALUE_Y), _metricFont, value, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(MUTED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, p(360), _labelFont, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(x, p(METRIC_LABEL_Y), _labelFont, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     private function drawBattery(dc) {
@@ -238,7 +279,7 @@ class ArcSolaireView extends WatchUi.WatchFace {
             dc.drawArc(_cx, _cy, r, Graphics.ARC_COUNTER_CLOCKWISE, 242, 242 + (56 * battery / 100).toNumber());
         }
         dc.setColor(SOFT, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(_cx, p(403), _smallFont, battery.toNumber().toString() + " %", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(_cx, p(BATTERY_TEXT_Y), _smallFont, battery.toNumber().toString() + " %", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     // --- icons, drawn with primitives so they stay sharp at any size
@@ -248,6 +289,18 @@ class ArcSolaireView extends WatchUi.WatchFace {
         dc.fillCircle(x - s * 0.25, y - s * 0.12, r);
         dc.fillCircle(x + s * 0.25, y - s * 0.12, r);
         dc.fillPolygon([[x - s * 0.52, y - s * 0.02], [x + s * 0.52, y - s * 0.02], [x, y + s * 0.5]]);
+    }
+
+    // Three steps climbing to the right, as one filled silhouette.
+    private function drawStairs(dc, x, y, s) {
+        var h = s / 2;
+        var t = s / 6;
+        dc.fillPolygon([
+            [x - h, y + h], [x + h, y + h], [x + h, y - h],
+            [x + t, y - h], [x + t, y - t],
+            [x - t, y - t], [x - t, y + t],
+            [x - h, y + t]
+        ]);
     }
 
     private function drawSteps(dc, x, y, s) {
