@@ -39,7 +39,6 @@ class ArcSolaireView extends WatchUi.WatchFace {
     private const METRIC_ICON_Y = 228;
     private const METRIC_VALUE_Y = 251;
     private const METRIC_LABEL_Y = 270;
-    private const STEP_BAR_Y = 280;
     private const DIVIDER_TOP = 220;
     private const DIVIDER_BOTTOM = 282;
     private const COLUMN_DX = 130;
@@ -313,7 +312,6 @@ class ArcSolaireView extends WatchUi.WatchFace {
 
     // Three equal columns, centred, split by thin grey lines: floors, steps, recovery.
     private function drawMetrics(dc, am, steps, accent) {
-        var goal = (am.stepGoal != null && am.stepGoal > 0) ? am.stepGoal : 10000;
         var floors = null;
         if (am has :floorsClimbed) {
             floors = am.floorsClimbed;
@@ -341,22 +339,6 @@ class ArcSolaireView extends WatchUi.WatchFace {
         metric(dc, xs[0], (floors != null) ? floors.toString() : "--", "ÉTAGES");
         metric(dc, xs[1], thousands(steps), "PAS");
         metric(dc, xs[2], (recovery != null) ? recovery.toString() + " h" : "--", "RÉCUP");
-
-        // Thin step bar: cream track filled with orange (cream on grey at night), no numbers.
-        var bw = p(88);
-        var bh = p(5);
-        var bx = _cx - bw / 2;
-        var by = p(STEP_BAR_Y);
-        dc.setColor(_night ? 0x4A4845 : CREAM, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(bx, by, bw, bh, bh / 2);
-        var ratio = steps.toFloat() / goal;
-        if (ratio > 1) {
-            ratio = 1;
-        }
-        if (ratio > 0.03) {
-            dc.setColor(_night ? CREAM : ORANGE, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(bx, by, (bw * ratio).toNumber(), bh, bh / 2);
-        }
     }
 
     private function metric(dc, x, value, label) {
