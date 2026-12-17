@@ -11,26 +11,49 @@ import Toybox.Time.Gregorian;
 import Toybox.WatchUi;
 import Toybox.Weather;
 
-// Layout is designed on a 454 px grid and scaled to the real screen (416 px on the Epix 2).
+// "Spirale orange": paper-art sky and hills behind a black centre.
+// Layout is designed on a 454 px grid and scaled to the real screen (416 px on the epix Pro).
 class ArcSolaireView extends WatchUi.WatchFace {
 
-    private const ACCENTS = [0xF5A524, 0x5EC8F2, 0xFF6B5A, 0xE9EBEE];
-    private const TRACK = 0x24282E;
-    private const TEXT = 0xFFFFFF;
-    private const SOFT = 0xC9CDD3;
-    private const MUTED = 0x8B929C;
-    private const NIGHT = 0x5B7FD6;
-    private const MOON = 0xEDE8DC;
+    private const WHITE = 0xFFFFFF;
+    private const CREAM = 0xF6EEDC;
+    private const LABEL = 0xD6D0C4;
+    private const AMBER = 0xFFB01F;
+    private const ORANGE = 0xFF8A1C;
+    private const GOLD = 0xF2D58C;
+    private const ARC = 0xF3CB78;
+    private const RED = 0xF0302A;
+    private const DIVIDER = 0x55524D;
+
+    // Sun arc: a wide circle centred below the screen centre, ends at ARC_FROM and ARC_TO degrees.
+    private const SKY_LIFT = 24;
+    private const ARC_CY = 278;
+    private const ARC_R = 252;
+    private const ARC_FROM = 125;
+    private const ARC_TO = 55;
+
     // Vertical layout of the active face, on the 454 px grid.
-    private const HR_Y = 104;
-    private const DATE_Y = 137;
-    private const SUN_LABEL_Y = 157;
-    private const TIME_Y = 226;
-    private const METRIC_ICON_Y = 294;
-    private const METRIC_VALUE_Y = 326;
-    private const METRIC_LABEL_Y = 350;
-    private const STEP_BAR_Y = 363;
-    private const BATTERY_TEXT_Y = 396;
+    private const SUN_LABEL_Y = 84;
+    private const DATE_Y = 102;
+    private const TIME_Y = 166;
+    private const METRIC_ICON_Y = 228;
+    private const METRIC_VALUE_Y = 251;
+    private const METRIC_LABEL_Y = 270;
+    private const STEP_BAR_Y = 280;
+    private const DIVIDER_TOP = 220;
+    private const DIVIDER_BOTTOM = 282;
+    private const COLUMN_DX = 130;
+    private const HR_Y = 304;
+    private const CURVE_TOP = 296;
+    private const CURVE_BOTTOM = 344;
+    private const CURVE_X0 = 26;
+    private const CURVE_X1 = 402;
+    private const CURVE_POINTS = 72;
+    private const MARKER_BOTTOM = 358;
+    private const DOTS_Y = 366;
+    private const DOTS_X0 = 76;
+    private const DOTS_X1 = 380;
+    private const BATTERY_Y = 400;
 
     private const DAYS = ["DIMANCHE", "LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI"];
     private const MONTHS = ["JANV", "FÉVR", "MARS", "AVR", "MAI", "JUIN", "JUIL", "AOÛT", "SEPT", "OCT", "NOV", "DÉC"];
@@ -42,18 +65,37 @@ class ArcSolaireView extends WatchUi.WatchFace {
 
     private var _timeFont;
     private var _timeThinFont;
-    private var _metricFont;
     private var _dateFont;
+    private var _sunFont;
+    private var _metricFont;
+    private var _labelFont;
     private var _hrFont;
     private var _unitFont;
-    private var _smallFont;
-    private var _labelFont;
+    private var _batteryFont;
+    private var _aodDateFont;
+
+    // Only the background of the moment is loaded: two 416 px bitmaps would be wasteful.
+    private var _bg = null;
+    private var _bgNight = null;
+    private var _sprite = null;
+    private var _spriteNight = null;
 
     // Sun course: by day sunrise -> sunset, by night last sunset -> next sunrise.
     // Computed when the current course ends (at sunrise or sunset), not at every update.
     private var _courseStart = null;
     private var _courseEnd = null;
     private var _night = false;
+
+    // Heart rate since midnight, resampled to CURVE_POINTS values, at most once a minute.
+    private var _hrPoints = null;
+    private var _hrMin = 0;
+    private var _hrMax = 0;
+    private var _hrMinute = -1;
+
+    // Steps walked in each hour of the day, kept in Storage, reset at midnight.
+    private var _stepHours = null;
+    private var _stepDay = -1;
+    private var _stepSavedMinute = -1;
 
     function initialize() {
         WatchFace.initialize();
@@ -63,14 +105,16 @@ class ArcSolaireView extends WatchUi.WatchFace {
         _cx = dc.getWidth() / 2;
         _cy = dc.getHeight() / 2;
         _s = dc.getWidth() / 454.0;
-        _timeFont = font(["RobotoCondensedBold", "RobotoBold"], 128, Graphics.FONT_NUMBER_THAI_HOT);
+        _timeFont = font(["BionicBold", "RobotoCondensedBold"], 176, Graphics.FONT_NUMBER_THAI_HOT);
         _timeThinFont = font(["RobotoCondensedRegular", "RobotoRegular"], 128, Graphics.FONT_NUMBER_THAI_HOT);
-        _metricFont = font(["RobotoCondensedRegular", "RobotoRegular"], 34, Graphics.FONT_SMALL);
-        _dateFont = font(["RobotoCondensedBold", "RobotoBold"], 20, Graphics.FONT_XTINY);
-        _hrFont = font(["RobotoCondensedBold", "RobotoBold"], 40, Graphics.FONT_MEDIUM);
-        _unitFont = font(["RobotoCondensedRegular", "RobotoRegular"], 20, Graphics.FONT_XTINY);
-        _smallFont = font(["RobotoCondensedRegular", "RobotoRegular"], 22, Graphics.FONT_XTINY);
-        _labelFont = font(["RobotoCondensedRegular", "RobotoRegular"], 15, Graphics.FONT_XTINY);
+        _dateFont = font(["RobotoCondensedBold", "RobotoBold"], 30, Graphics.FONT_SMALL);
+        _sunFont = font(["RobotoCondensedBold", "RobotoBold"], 22, Graphics.FONT_XTINY);
+        _metricFont = font(["RobotoCondensedBold", "RobotoBold"], 37, Graphics.FONT_SMALL);
+        _labelFont = font(["RobotoCondensedBold", "RobotoBold"], 16, Graphics.FONT_XTINY);
+        _hrFont = font(["RobotoCondensedBold", "RobotoBold"], 50, Graphics.FONT_MEDIUM);
+        _unitFont = font(["RobotoCondensedBold", "RobotoBold"], 30, Graphics.FONT_SMALL);
+        _batteryFont = font(["RobotoCondensedBold", "RobotoBold"], 30, Graphics.FONT_SMALL);
+        _aodDateFont = font(["RobotoCondensedRegular", "RobotoRegular"], 24, Graphics.FONT_XTINY);
     }
 
     function onEnterSleep() as Void {
@@ -95,101 +139,130 @@ class ArcSolaireView extends WatchUi.WatchFace {
         // Hours and minutes come from the same moment as everything else.
         var clock = date;
         updateCourse(now);
-        var accent = accentColor();
+        var am = ActivityMonitor.getInfo();
+        var steps = (am.steps != null) ? am.steps : 0;
+        updateStepHours(date, steps);
 
         if (_sleeping && System.getDeviceSettings().requiresBurnInProtection) {
-            drawAlwaysOn(dc, now, date, clock, accent);
+            drawAlwaysOn(dc, now, date, clock);
             return;
         }
 
-        drawSun(dc, now, accent);
-        drawHeartRate(dc, accent);
-        drawDate(dc, date, accent, TEXT);
-        drawTime(dc, clock, _timeFont, TEXT, p(TIME_Y), 0, 0);
-        drawMetrics(dc, accent);
+        var accent = _night ? GOLD : AMBER;
+        drawBackground(dc);
+        drawSun(dc, now);
+        drawDate(dc, date, accent, 0, 0, _dateFont);
+        drawTime(dc, clock, _timeFont, WHITE, p(TIME_Y), 0, 0);
+        drawMetrics(dc, am, steps, accent);
+        updateHrCurve(now, clock);
+        drawHrCurve(dc);
+        drawHeartRate(dc);
+        drawStepDots(dc, clock);
         drawBattery(dc);
     }
 
-    // Always-on mode on AMOLED: few lit pixels, the whole face shifts a little every minute.
-    private function drawAlwaysOn(dc, now, date, clock, accent) {
+    // Always-on mode on AMOLED: no background, few lit pixels, the face shifts a little every minute.
+    private function drawAlwaysOn(dc, now, date, clock) {
+        releaseBitmaps();
         var dx = ((clock.min % 5) - 2) * p(2);
         var dy = (((clock.min / 5) % 5) - 2) * p(2);
-        var r = p(202);
 
+        dc.setPenWidth(1);
         dc.setColor(0x33373E, Graphics.COLOR_TRANSPARENT);
-        for (var a = 150; a >= 30; a -= 10) {
-            var pt = polar(a, r);
-            dc.fillCircle(pt[0] + dx, pt[1] + dy, p(1.5));
-        }
+        dc.drawArc(_cx + dx, p(ARC_CY) + dy, p(ARC_R), Graphics.ARC_CLOCKWISE, ARC_FROM, ARC_TO);
         var f = courseFraction(now);
         if (f != null) {
-            var sun = polar(150 - 120 * f, r);
+            var pt = arcPoint(f);
             dc.setPenWidth(p(2));
             if (_night) {
-                dc.setColor(0xBFC4CB, Graphics.COLOR_TRANSPARENT);
-                drawMoon(dc, sun[0] + dx, sun[1] + dy, p(8), false);
+                dc.setColor(0xBFB7A0, Graphics.COLOR_TRANSPARENT);
+                drawMoon(dc, pt[0] + dx, pt[1] + dy, p(10), false);
             } else {
-                dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
-                dc.drawCircle(sun[0] + dx, sun[1] + dy, p(7));
+                dc.setColor(0xC98A2A, Graphics.COLOR_TRANSPARENT);
+                dc.drawCircle(pt[0] + dx, pt[1] + dy, p(9));
             }
         }
 
-        var text = DAYS[date.day_of_week - 1].substring(0, 3) + " " + date.day.format("%d") + " " + MONTHS[date.month - 1];
-        dc.setColor(MUTED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(_cx + dx, p(172) + dy, _smallFont, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        drawTime(dc, clock, _timeThinFont, 0x9AA0A8, p(232), dx, dy);
+        drawDate(dc, date, 0x8B857A, dx, dy, _aodDateFont);
+        drawTime(dc, clock, _timeThinFont, 0x9AA0A8, p(TIME_Y), dx, dy);
     }
 
-    private function drawSun(dc, now, accent) {
-        var r = p(202);
-        dc.setPenWidth(p(7));
-        dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
-        dc.drawArc(_cx, _cy, r, Graphics.ARC_CLOCKWISE, 150, 30);
+    // Full-screen paper-art background, day or night version, loaded only when it changes.
+    private function drawBackground(dc) {
+        if (_bg == null || _bgNight != _night) {
+            _bg = null;
+            _bg = WatchUi.loadResource(_night ? Rez.Drawables.BackgroundNight : Rez.Drawables.BackgroundDay);
+            _bgNight = _night;
+        }
+        // The sky is drawn a little higher than the hills, as on the renders, so the sun
+        // labels and the date sit on black. The seam falls in the black centre.
+        var x = _cx - _bg.getWidth() / 2;
+        var y = _cy - _bg.getHeight() / 2;
+        dc.setClip(0, 0, dc.getWidth(), _cy);
+        dc.drawBitmap(x, y - p(SKY_LIFT), _bg);
+        dc.setClip(0, _cy, dc.getWidth(), dc.getHeight() - _cy);
+        dc.drawBitmap(x, y, _bg);
+        dc.clearClip();
+    }
 
-        // Day: amber fill and sun. Night: cold blue fill and a crescent moon on the same arc.
+    private function releaseBitmaps() {
+        _bg = null;
+        _sprite = null;
+    }
+
+    private function drawSun(dc, now) {
+        var cy = p(ARC_CY);
+        var r = p(ARC_R);
+        dc.setPenWidth(p(3));
+        dc.setColor(ARC, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(_cx, cy, r, Graphics.ARC_CLOCKWISE, ARC_FROM, ARC_TO);
+        drawChevron(dc, ARC_FROM, 1);
+        drawChevron(dc, ARC_TO, -1);
+
+        // Day: the sun on the arc. Night: the crescent moon on the same arc.
         var f = courseFraction(now);
         if (f != null) {
-            var angle = 150 - 120 * f;
-            dc.setColor(_night ? NIGHT : accent, Graphics.COLOR_TRANSPARENT);
-            if (f > 0.01) {
-                dc.drawArc(_cx, _cy, r, Graphics.ARC_CLOCKWISE, 150, angle.toNumber());
+            if (_sprite == null || _spriteNight != _night) {
+                _sprite = null;
+                _sprite = WatchUi.loadResource(_night ? Rez.Drawables.Moon : Rez.Drawables.Sun);
+                _spriteNight = _night;
             }
-            var sun = polar(angle, r);
-            if (_night) {
-                dc.setColor(MOON, Graphics.COLOR_TRANSPARENT);
-                drawMoon(dc, sun[0], sun[1], p(11), true);
-            } else {
-                dc.setColor(blend(accent, 0.25), Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(sun[0], sun[1], p(17));
-                dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(sun[0], sun[1], p(10));
-            }
+            var pt = arcPoint(f);
+            dc.drawBitmap(pt[0] - _sprite.getWidth() / 2, pt[1] - _sprite.getHeight() / 2, _sprite);
         }
 
         // Left label: start of the course (sunrise by day, sunset by night); right label: its end.
         var y = p(SUN_LABEL_Y);
-        var tri = p(6);
-        dc.setColor(SOFT, Graphics.COLOR_TRANSPARENT);
-        var lx = p(72);
-        drawTriangle(dc, lx, y, tri, !_night);
-        dc.drawText(lx + tri * 3, y, _smallFont, hhmm(_courseStart), Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
-
-        var rx = p(382);
-        drawTriangle(dc, rx - tri * 2, y, tri, _night);
-        dc.drawText(rx - tri * 3, y, _smallFont, hhmm(_courseEnd), Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(CREAM, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(p(78), y, _sunFont, hhmm(_courseStart), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(p(376), y, _sunFont, hhmm(_courseEnd), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    // Small triangle from x to x + 2 * tri: pointing up for a sunrise, down for a sunset.
-    private function drawTriangle(dc, x, y, tri, up) {
-        if (up) {
-            dc.fillPolygon([[x, y + tri / 2], [x + tri * 2, y + tri / 2], [x + tri, y - tri / 2]]);
-        } else {
-            dc.fillPolygon([[x, y - tri / 2], [x + tri * 2, y - tri / 2], [x + tri, y + tri / 2]]);
-        }
+    // Small open arrowhead at one end of the arc, pointing away from the apex.
+    // dir is +1 at the left end (angles grow outwards), -1 at the right end.
+    private function drawChevron(dc, deg, dir) {
+        var rad = Math.toRadians(deg);
+        var r = p(ARC_R);
+        var tip = [_cx + r * Math.cos(rad), p(ARC_CY) - r * Math.sin(rad)];
+        // Unit tangent pointing outwards along the arc, and its normal.
+        var tx = -Math.sin(rad) * dir;
+        var ty = -Math.cos(rad) * dir;
+        var len = p(12);
+        var wing = p(8);
+        dc.setPenWidth(p(3));
+        dc.drawLine(tip[0], tip[1], tip[0] - tx * len - ty * wing, tip[1] - ty * len + tx * wing);
+        dc.drawLine(tip[0], tip[1], tip[0] - tx * len + ty * wing, tip[1] - ty * len - tx * wing);
+    }
+
+    // Point of the arc at fraction f of the course (0: left end, 1: right end).
+    private function arcPoint(f) {
+        var rad = Math.toRadians(ARC_FROM - (ARC_FROM - ARC_TO) * f);
+        var r = p(ARC_R);
+        return [_cx + r * Math.cos(rad), p(ARC_CY) - r * Math.sin(rad)];
     }
 
     // Crescent moon of radius r: the disc minus a same-size disc shifted up and to the right.
-    // Built as one polygon, so the arc around it stays visible.
+    // Built as one polygon, so whatever is behind it stays visible.
     private function drawMoon(dc, x, y, r, filled) {
         var phi = Math.toRadians(45);
         var shift = 0.7;
@@ -217,40 +290,19 @@ class ArcSolaireView extends WatchUi.WatchFace {
         }
     }
 
-    // Heart rate between the sun arc and the date: amber heart, value, small grey unit.
-    private function drawHeartRate(dc, accent) {
-        var hr = heartRate();
-        var value = (hr != null) ? hr.toString() : "--";
-        var unit = "bpm";
-        var size = p(26);
-        var gap = p(8);
-        var unitGap = p(5);
-        var wv = dc.getTextWidthInPixels(value, _hrFont);
-        var wu = dc.getTextWidthInPixels(unit, _unitFont);
-        var x = _cx - (size + gap + wv + unitGap + wu) / 2;
-        var y = p(HR_Y);
-        dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
-        drawHeart(dc, x + size / 2, y, size);
-        x += size + gap;
-        dc.setColor(TEXT, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, _hrFont, value, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
-        x += wv + unitGap;
-        dc.setColor(MUTED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y + p(4), _unitFont, unit, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
-    }
-
-    private function drawDate(dc, date, accent, color) {
+    // Weekday in the accent colour, then day and month in white.
+    private function drawDate(dc, date, accent, dx, dy, dateFont) {
         var weekday = DAYS[date.day_of_week - 1];
         var dayMonth = date.day.format("%d") + " " + MONTHS[date.month - 1];
-        var gap = p(10);
-        var w1 = dc.getTextWidthInPixels(weekday, _dateFont);
-        var w2 = dc.getTextWidthInPixels(dayMonth, _dateFont);
-        var x = _cx - (w1 + gap + w2) / 2;
-        var y = p(DATE_Y);
+        var gap = p(9);
+        var w1 = dc.getTextWidthInPixels(weekday, dateFont);
+        var w2 = dc.getTextWidthInPixels(dayMonth, dateFont);
+        var x = _cx - (w1 + gap + w2) / 2 + dx;
+        var y = p(DATE_Y) + dy;
         dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, _dateFont, weekday, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x + w1 + gap, y, _dateFont, dayMonth, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(x, y, dateFont, weekday, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(_sleeping ? accent : WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x + w1 + gap, y, dateFont, dayMonth, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     private function drawTime(dc, clock, timeFont, color, y, dx, dy) {
@@ -259,9 +311,8 @@ class ArcSolaireView extends WatchUi.WatchFace {
         dc.drawText(_cx + dx, y + dy, timeFont, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    private function drawMetrics(dc, accent) {
-        var am = ActivityMonitor.getInfo();
-        var steps = (am.steps != null) ? am.steps : 0;
+    // Three equal columns, centred, split by thin grey lines: floors, steps, recovery.
+    private function drawMetrics(dc, am, steps, accent) {
         var goal = (am.stepGoal != null && am.stepGoal > 0) ? am.stepGoal : 10000;
         var floors = null;
         if (am has :floorsClimbed) {
@@ -272,7 +323,14 @@ class ArcSolaireView extends WatchUi.WatchFace {
             recovery = am.timeToRecovery;
         }
 
-        var xs = [p(132), _cx, p(322)];
+        var xs = [_cx - p(COLUMN_DX), _cx, _cx + p(COLUMN_DX)];
+        dc.setPenWidth(1);
+        dc.setColor(DIVIDER, Graphics.COLOR_TRANSPARENT);
+        for (var i = -1; i <= 1; i += 2) {
+            var x = _cx + i * p(COLUMN_DX) / 2;
+            dc.drawLine(x, p(DIVIDER_TOP), x, p(DIVIDER_BOTTOM));
+        }
+
         var iconY = p(METRIC_ICON_Y);
         var size = p(20);
         dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
@@ -284,48 +342,133 @@ class ArcSolaireView extends WatchUi.WatchFace {
         metric(dc, xs[1], thousands(steps), "PAS");
         metric(dc, xs[2], (recovery != null) ? recovery.toString() + " h" : "--", "RÉCUP");
 
-        // Step goal progress under the steps
-        var bw = p(60);
-        var bh = p(4);
+        // Thin step bar: cream track filled with orange (cream on grey at night), no numbers.
+        var bw = p(88);
+        var bh = p(5);
         var bx = _cx - bw / 2;
         var by = p(STEP_BAR_Y);
-        dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_night ? 0x4A4845 : CREAM, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(bx, by, bw, bh, bh / 2);
         var ratio = steps.toFloat() / goal;
         if (ratio > 1) {
             ratio = 1;
         }
-        if (ratio > 0.02) {
-            dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
+        if (ratio > 0.03) {
+            dc.setColor(_night ? CREAM : ORANGE, Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(bx, by, (bw * ratio).toNumber(), bh, bh / 2);
         }
     }
 
     private function metric(dc, x, value, label) {
-        dc.setColor(TEXT, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, p(METRIC_VALUE_Y), _metricFont, value, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setColor(MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(LABEL, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, p(METRIC_LABEL_Y), _labelFont, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
+    // Heart (red by day, pale gold at night), value and unit, centred.
+    private function drawHeartRate(dc) {
+        var hr = heartRate();
+        var value = (hr != null) ? hr.toString() : "--";
+        var unit = "bpm";
+        var size = p(36);
+        var gap = p(10);
+        var unitGap = p(6);
+        var wv = dc.getTextWidthInPixels(value, _hrFont);
+        var wu = dc.getTextWidthInPixels(unit, _unitFont);
+        var x = _cx - (size + gap + wv + unitGap + wu) / 2;
+        var y = p(HR_Y);
+        dc.setColor(_night ? GOLD : RED, Graphics.COLOR_TRANSPARENT);
+        drawHeart(dc, x + size / 2, y, size);
+        x += size + gap;
+        dc.setColor(WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, _hrFont, value, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        x += wv + unitGap;
+        dc.drawText(x, y + p(3), _unitFont, unit, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    // Heart rate since midnight as a glowing thread, ending on a marker at the current time.
+    private function drawHrCurve(dc) {
+        var x0 = p(CURVE_X0);
+        var x1 = p(CURVE_X1);
+        var top = p(CURVE_TOP);
+        var bottom = p(CURVE_BOTTOM);
+        var color = _night ? GOLD : AMBER;
+        var lastY = bottom;
+        if (_hrPoints != null) {
+            var n = _hrPoints.size();
+            var span = (_hrMax - _hrMin).toFloat();
+            var pts = new [n];
+            for (var i = 0; i < n; i++) {
+                var x = x0 + (x1 - x0) * i / (n - 1);
+                var y = bottom - (bottom - top) * (_hrPoints[i] - _hrMin) / span;
+                pts[i] = [x, y];
+            }
+            // Wide dim stroke first for the glow, then the thread itself.
+            var passes = [[p(7), blend(color, 0.22)], [p(4), blend(color, 0.5)], [p(2), color]];
+            for (var k = 0; k < passes.size(); k++) {
+                dc.setPenWidth(passes[k][0]);
+                dc.setColor(passes[k][1], Graphics.COLOR_TRANSPARENT);
+                for (var i = 1; i < n; i++) {
+                    dc.drawLine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+                }
+            }
+            lastY = pts[n - 1][1];
+        }
+        dc.setPenWidth(p(2));
+        dc.setColor(WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawLine(x1, lastY, x1, p(MARKER_BOTTOM));
+        dc.fillCircle(x1, lastY, p(5));
+    }
+
+    // One dot per hour of the day: brighter when the hour had more steps, dim for hours to come.
+    private function drawStepDots(dc, clock) {
+        var x0 = p(DOTS_X0);
+        var x1 = p(DOTS_X1);
+        var y = p(DOTS_Y);
+        var r = p(2.6);
+        for (var h = 0; h < 24; h++) {
+            var color = 0x262626;
+            if (h <= clock.hour) {
+                var n = (_stepHours != null) ? _stepHours[h] : 0;
+                if (n >= 1000) {
+                    color = WHITE;
+                } else if (n >= 300) {
+                    color = 0xB8B4AC;
+                } else if (n > 0) {
+                    color = 0x7A7772;
+                } else {
+                    color = 0x4A4845;
+                }
+            }
+            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(x0 + (x1 - x0) * h / 23, y, r);
+        }
+    }
+
+    // Battery on the hills: cream outline filled with orange (pale gold at night), and the percentage.
     private function drawBattery(dc) {
         var battery = System.getSystemStats().battery;
-        var color = 0x4FD18B;
-        if (battery < 15) {
-            color = 0xFF5A4F;
-        } else if (battery < 30) {
-            color = 0xF5A524;
+        var text = battery.toNumber().toString() + " %";
+        var bw = p(42);
+        var bh = p(20);
+        var tip = p(4);
+        var gap = p(9);
+        var wt = dc.getTextWidthInPixels(text, _batteryFont);
+        var x = _cx - (bw + tip + gap + wt) / 2;
+        var y = p(BATTERY_Y);
+        dc.setColor(CREAM, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(p(2.5));
+        dc.drawRoundedRectangle(x, y - bh / 2, bw, bh, p(4));
+        dc.fillRoundedRectangle(x + bw, y - bh / 4, tip, bh / 2, p(1.5));
+        var inner = bw - p(7);
+        var fill = (inner * battery / 100).toNumber();
+        if (fill > 0) {
+            dc.setColor(battery < 15 ? RED : (_night ? GOLD : ORANGE), Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(x + p(3.5), y - bh / 2 + p(3.5), fill, bh - p(7), p(2));
         }
-        var r = p(202);
-        dc.setPenWidth(p(6));
-        dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
-        dc.drawArc(_cx, _cy, r, Graphics.ARC_COUNTER_CLOCKWISE, 242, 298);
-        if (battery >= 2) {
-            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-            dc.drawArc(_cx, _cy, r, Graphics.ARC_COUNTER_CLOCKWISE, 242, 242 + (56 * battery / 100).toNumber());
-        }
-        dc.setColor(SOFT, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(_cx, p(BATTERY_TEXT_Y), _smallFont, battery.toNumber().toString() + " %", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x + bw + tip + gap, y, _batteryFont, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     // --- icons, drawn with primitives so they stay sharp at any size
@@ -356,6 +499,7 @@ class ArcSolaireView extends WatchUi.WatchFace {
         dc.fillCircle(x + s * 0.22, y + s * 0.36, s * 0.1);
     }
 
+    // Clock face with an arrow running around it.
     private function drawRecovery(dc, x, y, s) {
         var r = s * 0.42;
         dc.setPenWidth(p(2.5));
@@ -380,6 +524,111 @@ class ArcSolaireView extends WatchUi.WatchFace {
             }
         }
         return null;
+    }
+
+    // Averages the heart rate history since midnight into CURVE_POINTS buckets, once a minute.
+    // Empty buckets take the previous value, leading ones the first known value.
+    private function updateHrCurve(now, clock) {
+        var minute = clock.hour * 60 + clock.min;
+        if (minute == _hrMinute) {
+            return;
+        }
+        _hrMinute = minute;
+        _hrPoints = null;
+        if (!(ActivityMonitor has :getHeartRateHistory)) {
+            return;
+        }
+        var start = Time.today().value();
+        var span = now.value() - start;
+        if (span < 600) {
+            return;
+        }
+        var n = CURVE_POINTS;
+        var sums = new [n];
+        var counts = new [n];
+        for (var i = 0; i < n; i++) {
+            sums[i] = 0;
+            counts[i] = 0;
+        }
+        var it = ActivityMonitor.getHeartRateHistory(new Time.Duration(span), false);
+        var sample = it.next();
+        while (sample != null) {
+            if (sample.heartRate != ActivityMonitor.INVALID_HR_SAMPLE && sample.when != null) {
+                var i = ((sample.when.value() - start).toLong() * n / span).toNumber();
+                if (i >= 0 && i < n) {
+                    sums[i] += sample.heartRate;
+                    counts[i] += 1;
+                }
+            }
+            sample = it.next();
+        }
+
+        var values = new [n];
+        var last = null;
+        var lo = 999;
+        var hi = 0;
+        for (var i = 0; i < n; i++) {
+            if (counts[i] > 0) {
+                last = sums[i].toFloat() / counts[i];
+            }
+            values[i] = last;
+            if (last != null) {
+                lo = (last < lo) ? last : lo;
+                hi = (last > hi) ? last : hi;
+            }
+        }
+        if (last == null) {
+            return;
+        }
+        var first = null;
+        for (var i = 0; i < n && first == null; i++) {
+            first = values[i];
+        }
+        for (var i = 0; i < n && values[i] == null; i++) {
+            values[i] = first;
+        }
+        // Keep at least 30 bpm of range so a quiet day does not look like a storm.
+        if (hi - lo < 30) {
+            var mid = (hi + lo) / 2;
+            lo = mid - 15;
+            hi = mid + 15;
+        }
+        _hrPoints = values;
+        _hrMin = lo;
+        _hrMax = hi;
+    }
+
+    // Steps of the current hour = today's total minus the hours before it.
+    // Saved at most once a minute, as one entry per hour, for today only.
+    private function updateStepHours(date, steps) {
+        var day = date.year * 10000 + date.month * 100 + date.day;
+        if (_stepHours == null) {
+            var saved = Application.Storage.getValue("stepHours");
+            if (saved instanceof Array && saved.size() == 25 && saved[0] == day) {
+                _stepHours = saved.slice(1, 25);
+                _stepDay = day;
+            }
+        }
+        if (_stepHours == null || _stepDay != day) {
+            _stepHours = new [24];
+            for (var h = 0; h < 24; h++) {
+                _stepHours[h] = 0;
+            }
+            _stepDay = day;
+        }
+        var before = 0;
+        for (var h = 0; h < date.hour; h++) {
+            before += _stepHours[h];
+        }
+        var current = steps - before;
+        if (current < 0) {
+            current = 0;
+        }
+        if (current != _stepHours[date.hour] && date.min != _stepSavedMinute) {
+            _stepHours[date.hour] = current;
+            _stepSavedMinute = date.min;
+            Application.Storage.setValue("stepHours", [day].addAll(_stepHours));
+        }
     }
 
     // Fraction of the current course elapsed (0 at its start, 1 at its end), null without sun times.
@@ -471,21 +720,8 @@ class ArcSolaireView extends WatchUi.WatchFace {
 
     // --- helpers
 
-    private function accentColor() {
-        var idx = Application.Properties.getValue("Accent");
-        if (idx instanceof Number && idx >= 0 && idx < ACCENTS.size()) {
-            return ACCENTS[idx];
-        }
-        return ACCENTS[0];
-    }
-
     private function p(v) {
         return (v * _s).toNumber();
-    }
-
-    private function polar(deg, r) {
-        var rad = Math.toRadians(deg);
-        return [_cx + r * Math.cos(rad), _cy - r * Math.sin(rad)];
     }
 
     // Mixes a color with black, keeps `k` of it (0..1).

@@ -12,7 +12,4 @@ class ArcSolaireApp extends Application.AppBase {
         return [new ArcSolaireView()];
     }
 
-    function onSettingsChanged() as Void {
-        WatchUi.requestUpdate();
-    }
 }

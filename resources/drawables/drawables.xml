@@ -1,3 +1,7 @@
 <drawables>
     <bitmap id="LauncherIcon" filename="launcher_icon.png"/>
+    <bitmap id="BackgroundDay" filename="fond_jour.png"/>
+    <bitmap id="BackgroundNight" filename="fond_nuit.png"/>
+    <bitmap id="Sun" filename="sun.png"/>
+    <bitmap id="Moon" filename="moon.png"/>
 </drawables>
