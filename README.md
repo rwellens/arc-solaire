@@ -1,6 +1,6 @@
 # Arc solaire
 
-Cadran Connect IQ perso pour la Garmin epix Pro (Gen 2) 47 mm (compile aussi pour l'Epix 2) : course du soleil en arc (lever, coucher, position du moment), fréquence cardiaque en gros sous l'arc, date, heure en grand, étages montés, pas avec objectif, temps de récupération, batterie. Mode toujours allumé sobre (peu de pixels, léger décalage chaque minute contre le marquage).
+Cadran Connect IQ perso pour la Garmin epix Pro (Gen 2) 47 mm (compile aussi pour l'Epix 2), version v3 « Spirale orange » : décor en papier roulé (ciel en spirale, collines), course du soleil ou de la lune sur un arc fin, date, heure en grand, trois colonnes (étages, pas, récupération), fréquence cardiaque avec la courbe du jour, un point par heure pour les pas, batterie. Mode toujours allumé sobre (sans décor, léger décalage chaque minute contre le marquage).
 
 Maquette et directions : https://claude.ai/artifact/Ek9tR9teZ3dJCMSJU9K2fs
 
@@ -12,36 +12,35 @@ Maquette et directions : https://claude.ai/artifact/Ek9tR9teZ3dJCMSJU9K2fs
 
 ## Installer sur la montre
 
-Brancher la montre en USB. Sur Mac, elle parle MTP : passer par [OpenMTP](https://openmtp.ganeshrvel.com). Copier `bin/ArcSolaire.prg` dans `GARMIN/APPS/`, débrancher, puis choisir « Arc solaire » dans les cadrans.
-
-## Réglages
-
-Couleur d'accent (ambre, glacier, corail, blanc) depuis Garmin Connect, uniquement si le cadran passe par le Store ; en sideload, l'accent reste ambre (propriété `Accent` dans `resources/settings/properties.xml`).
+Brancher la montre en USB. Sur Mac, elle parle MTP : passer par [OpenMTP](https://openmtp.ganeshrvel.com) ou libmtp (`brew install libmtp`). Copier `bin/ArcSolaire.prg` dans `GARMIN/APPS/`, débrancher, puis choisir « Arc solaire » dans les cadrans. La montre peut se présenter d'abord en mode Garmin (produit USB `0x0003`) avant de basculer en MTP : attendre quelques dizaines de secondes.
 
 ## Jour et nuit
 
-L'arc du haut porte deux courses :
+L'arc du haut (trait fin or pâle, petits chevrons aux deux bouts) porte deux courses :
 
-- **Jour** (lever ≤ maintenant ≤ coucher) : le soleil ambre avance du lever (à gauche, ▲) au coucher (à droite, ▼), l'arc se remplit en ambre.
-- **Nuit** : la lune avance du dernier coucher (à gauche, ▼) au prochain lever (à droite, ▲), l'arc se remplit d'un bleu froid. Avant minuit : coucher d'aujourd'hui → lever de demain ; après minuit : coucher d'hier → lever d'aujourd'hui. Fraction = (maintenant − début) / (fin − début).
-- Toujours allumé : anneau ambre le jour, croissant en contour la nuit.
-- Les heures sont calculées quand la course en cours se termine (au lever, au coucher), pas à chaque mise à jour. Sans position connue : « --:-- » et arc vide.
+- **Jour** (lever ≤ maintenant ≤ coucher) : fond `fond_jour` (spirale orange), le soleil en papier avance du lever (à gauche) au coucher (à droite). Jour de la semaine, icônes et courbe de FC en ambre, cœur rouge, barre de pas crème remplie d'orange.
+- **Nuit** : fond `fond_nuit` (spirale bleue), la lune avance du dernier coucher (à gauche) au prochain lever (à droite). Avant minuit : coucher d'aujourd'hui → lever de demain ; après minuit : coucher d'hier → lever d'aujourd'hui. Jour de la semaine, icônes, cœur et courbe en or pâle.
+- Fraction = (maintenant − début) / (fin − début). Les heures sont recalculées quand la course en cours se termine (au lever, au coucher). Sans position connue : « --:-- », ni soleil ni lune.
+- Le fond est un seul bitmap 416 × 416 chargé à la bascule jour/nuit (l'autre est libéré) ; le ciel est dessiné 24 unités plus haut que les collines pour laisser les heures et la date sur le noir. En simulateur, le cadran utilise environ 19 ko sur 124 ko.
+- Toujours allumé : pas de fond, ni courbe, ni points ; arc gris très discret, soleil en cercle ambre ou lune en contour, date et heure fine, décalage de quelques pixels chaque minute.
 
 ## Données
 
 | Zone | Source |
 |---|---|
-| Lever, coucher (course du jour ou de la nuit) | `Weather.getSunrise/getSunset` (API 3.3) sur la veille, le jour et le lendemain, position : GPS d'activité, sinon station météo, sinon dernière position gardée |
-| FC (ligne entre l'arc et la date) | `Activity.getActivityInfo().currentHeartRate`, sinon dernier échantillon de l'historique |
-| Étages (métrique de gauche) | `ActivityMonitor.getInfo().floorsClimbed` ; « -- » si absent |
-| Pas (métrique du centre) | `ActivityMonitor.getInfo().steps` et `stepGoal` |
-| Récupération (métrique de droite) | `ActivityMonitor.Info.timeToRecovery` (heures) ; « -- » si la montre ne l'expose pas |
-| Batterie | `System.getSystemStats().battery` |
+| Heures aux bouts de l'arc (lever et coucher, ou coucher puis prochain lever) | `Weather.getSunrise/getSunset` (API 3.3) sur la veille, le jour et le lendemain ; position : GPS d'activité, sinon station météo, sinon dernière position gardée |
+| Étages (colonne de gauche) | `ActivityMonitor.getInfo().floorsClimbed` ; « -- » si absent |
+| Pas (colonne du centre) | `ActivityMonitor.getInfo().steps`, barre fine rapportée à `stepGoal` (sans chiffre d'objectif) |
+| Récupération (colonne de droite) | `ActivityMonitor.Info.timeToRecovery` (heures) ; « -- » si la montre ne l'expose pas |
+| FC en grand | `Activity.getActivityInfo().currentHeartRate`, sinon dernier échantillon de l'historique |
+| Courbe de FC | `ActivityMonitor.getHeartRateHistory` depuis minuit, moyennée en 72 points sur la largeur, recalculée au plus une fois par minute ; repère vertical sur l'heure actuelle |
+| Points des pas (un par heure) | pas de l'heure = total du jour − heures précédentes, gardés dans `Storage` (clé `stepHours` : date puis 24 entrées), remis à zéro à minuit ; plus clair au-delà de 300 puis 1 000 pas, heures à venir presque éteintes |
+| Batterie | `System.getSystemStats().battery`, icône crème remplie d'orange (or pâle la nuit, rouge sous 15 %) |
 
 ## À vérifier au premier essai
 
-- Pas encore compilé : le SDK n'est pas installé sur la machine où il a été écrit.
-- Polices vectorielles (`RobotoCondensedBold`) : repli automatique sur les polices intégrées si la montre ne les a pas.
+- Polices vectorielles (`BionicBold` pour l'heure, `RobotoCondensedBold` ailleurs) : repli automatique sur les polices intégrées si la montre ne les a pas.
+- Courbe de FC et points des pas avec de vraies données (le simulateur donne une FC plate et 0 pas).
 - Temps de récupération exposé ou non par le firmware.
 
 ## v3 « Spirale orange » (17/12/2026)
@@ -52,3 +51,5 @@ Illustrations générées par ChatGPT (`image_gen` de Codex) sur Minimus, en hau
 
 - `design/assets/fond-jour.png`, `fond-nuit.png` : fond carré complet (ciel en spirale en haut, centre noir pur, collines en bas), sans texte ni soleil.
 - `design/assets/soleil.png`, `lune.png` : soleil en papier roulé et croissant de lune, PNG transparents, posés sur l'arc par le code.
+
+Versions écran dans `resources/drawables` : `fond_jour.png`, `fond_nuit.png` (416 × 416, `sips -z`), `sun.png` (30 × 30) et `moon.png` (29 × 30), recadrés sur le motif, débarrassés des éclats de détourage et réduits à 30 px.
