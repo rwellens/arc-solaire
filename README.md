@@ -53,3 +53,12 @@ Illustrations générées par ChatGPT (`image_gen` de Codex) sur Minimus, en hau
 - `design/assets/soleil.png`, `lune.png` : soleil en papier roulé et croissant de lune, PNG transparents, posés sur l'arc par le code.
 
 Versions écran dans `resources/drawables` : `fond_jour.png`, `fond_nuit.png` (416 × 416, `sips -z`), `sun.png` (30 × 30) et `moon.png` (29 × 30), recadrés sur le motif, débarrassés des éclats de détourage et réduits à 30 px.
+
+## Auteurs et licence
+
+- Conception et direction : Renaud Wellens.
+- Code : écrit avec Claude (Claude Code d'Anthropic), relu et testé sur la montre.
+- Illustrations (`design/assets`, et leurs versions réduites dans `resources/drawables`) : générées avec ChatGPT d'après les fonds d'écran de Renaud.
+- Licence MIT (voir `LICENSE`), pour le code comme pour les illustrations.
+
+Garmin, epix et Connect IQ sont des marques de Garmin Ltd. Ce projet perso n'est ni affilié à Garmin, ni soutenu par Garmin.
