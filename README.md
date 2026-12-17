@@ -2,7 +2,11 @@
 
 Cadran Connect IQ perso pour la Garmin epix Pro (Gen 2) 47 mm (compile aussi pour l'Epix 2), version v3 « Spirale orange » : décor en papier roulé (ciel en spirale, collines), course du soleil ou de la lune sur un arc fin, date, heure en grand, trois colonnes (étages, pas, récupération), fréquence cardiaque avec la courbe du jour, un point par heure pour les pas, batterie. Mode toujours allumé sobre (sans décor, léger décalage chaque minute contre le marquage).
 
-Maquette et directions : https://claude.ai/artifact/Ek9tR9teZ3dJCMSJU9K2fs
+<p align="center">
+  <img src="docs/jour.jpg" width="340" alt="Arc solaire de jour : ciel en spirale orange, soleil sur l'arc">
+  <img src="docs/nuit.jpg" width="340" alt="Arc solaire de nuit : ciel indigo, lune sur l'arc">
+</p>
+<p align="center"><em>Rendus de conception : le jour (à gauche) et après le coucher du soleil (à droite).</em></p>
 
 ## Construire
 
@@ -45,9 +49,9 @@ L'arc du haut (trait fin or pâle, petits chevrons aux deux bouts) porte deux co
 
 ## v3 « Spirale orange » (17/12/2026)
 
-Décor en papier roulé, d'après les fonds d'écran de Renaud. Rendus validés : `design/reference-jour.png`, `design/reference-nuit.png` (toutes les étapes : https://claude.ai/artifact/Ek9tR9teZ3dJCMSJU9K2fs).
+Décor en papier roulé (quilling). Rendus validés : `design/reference-jour.png`, `design/reference-nuit.png`.
 
-Illustrations générées par ChatGPT (`image_gen` de Codex) sur Minimus, en haute définition, à réduire à l'écran de 416 px :
+Illustrations générées par ChatGPT (`image_gen` de Codex), en haute définition, à réduire à l'écran de 416 px :
 
 - `design/assets/fond-jour.png`, `fond-nuit.png` : fond carré complet (ciel en spirale en haut, centre noir pur, collines en bas), sans texte ni soleil.
 - `design/assets/soleil.png`, `lune.png` : soleil en papier roulé et croissant de lune, PNG transparents, posés sur l'arc par le code.
@@ -56,9 +60,8 @@ Versions écran dans `resources/drawables` : `fond_jour.png`, `fond_nuit.png` (4
 
 ## Auteurs et licence
 
-- Conception et direction : Renaud Wellens.
 - Code : écrit avec Claude (Claude Code d'Anthropic), relu et testé sur la montre.
-- Illustrations (`design/assets`, et leurs versions réduites dans `resources/drawables`) : générées avec ChatGPT d'après les fonds d'écran de Renaud.
+- Illustrations (`design/assets`, et leurs versions réduites dans `resources/drawables`) : générées avec ChatGPT.
 - Licence MIT (voir `LICENSE`), pour le code comme pour les illustrations.
 
 Garmin, epix et Connect IQ sont des marques de Garmin Ltd. Ce projet perso n'est ni affilié à Garmin, ni soutenu par Garmin.
