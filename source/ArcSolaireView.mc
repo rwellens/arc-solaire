@@ -42,9 +42,9 @@ class ArcSolaireView extends WatchUi.WatchFace {
     private const DIVIDER_TOP = 220;
     private const DIVIDER_BOTTOM = 277;
     private const COLUMN_DX = 130;
-    private const HR_Y = 300;
-    private const CURVE_TOP = 292;
-    private const CURVE_BOTTOM = 340;
+    private const HR_Y = 304;
+    private const CURVE_TOP = 296;
+    private const CURVE_BOTTOM = 344;
     private const CURVE_X0 = 26;
     private const CURVE_X1 = 402;
     private const CURVE_POINTS = 72;
