@@ -43,3 +43,12 @@ L'arc du haut porte deux courses :
 - Pas encore compilé : le SDK n'est pas installé sur la machine où il a été écrit.
 - Polices vectorielles (`RobotoCondensedBold`) : repli automatique sur les polices intégrées si la montre ne les a pas.
 - Temps de récupération exposé ou non par le firmware.
+
+## v3 « Spirale orange » (17/12/2026)
+
+Décor en papier roulé, d'après les fonds d'écran de Renaud. Rendus validés : `design/reference-jour.png`, `design/reference-nuit.png` (toutes les étapes : https://claude.ai/artifact/Ek9tR9teZ3dJCMSJU9K2fs).
+
+Illustrations générées par ChatGPT (`image_gen` de Codex) sur Minimus, en haute définition, à réduire à l'écran de 416 px :
+
+- `design/assets/fond-jour.png`, `fond-nuit.png` : fond carré complet (ciel en spirale en haut, centre noir pur, collines en bas), sans texte ni soleil.
+- `design/assets/soleil.png`, `lune.png` : soleil en papier roulé et croissant de lune, PNG transparents, posés sur l'arc par le code.
