@@ -1,5 +1,7 @@
 # Arc solaire
 
+<p align="center"><img src="docs/banniere.jpg" alt="Arc solaire au poignet, face aux volcans du Cantal au coucher du soleil"></p>
+
 Cadran Connect IQ perso pour la Garmin epix Pro (Gen 2) 47 mm (compile aussi pour l'Epix 2), version v3 « Spirale orange » : décor en papier roulé (ciel en spirale, collines), course du soleil ou de la lune sur un arc fin, date, heure en grand, trois colonnes (étages, pas, récupération), fréquence cardiaque avec la courbe du jour, un point par heure pour les pas, batterie. Mode toujours allumé sobre (sans décor, léger décalage chaque minute contre le marquage).
 
 <p align="center">
@@ -7,6 +9,14 @@ Cadran Connect IQ perso pour la Garmin epix Pro (Gen 2) 47 mm (compile aussi pou
   <img src="docs/nuit.jpg" width="340" alt="Arc solaire de nuit : ciel indigo, lune sur l'arc">
 </p>
 <p align="center"><em>Rendus de conception : le jour (à gauche) et après le coucher du soleil (à droite).</em></p>
+
+<p align="center">
+  <img src="docs/fond-jour.jpg" width="200" alt="Décor de jour : spirale orange et collines">
+  <img src="docs/soleil.png" width="110" alt="Soleil en papier roulé">
+  <img src="docs/lune.png" width="110" alt="Croissant de lune en papier">
+  <img src="docs/fond-nuit.jpg" width="200" alt="Décor de nuit : spirale indigo et collines">
+</p>
+<p align="center"><em>Les illustrations en papier roulé : décor de jour, soleil, lune, décor de nuit.</em></p>
 
 ## Construire
 
