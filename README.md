@@ -34,7 +34,7 @@ L'arc du haut (trait fin or pâle, petits chevrons aux deux bouts) porte deux co
 
 - **Jour** (lever ≤ maintenant ≤ coucher) : fond `fond_jour` (spirale orange), le soleil en papier avance du lever (à gauche) au coucher (à droite). Jour de la semaine, icônes et courbe de FC en ambre, cœur rouge.
 - **Nuit** : fond `fond_nuit` (spirale bleue), la lune avance du dernier coucher (à gauche) au prochain lever (à droite). Avant minuit : coucher d'aujourd'hui → lever de demain ; après minuit : coucher d'hier → lever d'aujourd'hui. Jour de la semaine, icônes, cœur et courbe en or pâle.
-- Fraction = (maintenant − début) / (fin − début). Les heures sont recalculées quand la course en cours se termine (au lever, au coucher). Sans position connue : « --:-- », ni soleil ni lune.
+- Fraction = (maintenant − début) / (fin − début). Les heures sont recalculées quand la course en cours se termine (au lever, au coucher) et toutes les 30 minutes, pour suivre un trajet. Sans position connue : « --:-- », ni soleil ni lune.
 - Le fond est un seul bitmap 416 × 416 chargé à la bascule jour/nuit (l'autre est libéré) ; le ciel est dessiné 24 unités plus haut que les collines pour laisser les heures et la date sur le noir. En simulateur, le cadran utilise environ 19 ko sur 124 ko.
 - Toujours allumé : pas de fond, ni courbe, ni points ; arc gris très discret, soleil en cercle ambre ou lune en contour, date et heure fine, décalage de quelques pixels chaque minute.
 
@@ -42,7 +42,7 @@ L'arc du haut (trait fin or pâle, petits chevrons aux deux bouts) porte deux co
 
 | Zone | Source |
 |---|---|
-| Heures aux bouts de l'arc (lever et coucher, ou coucher puis prochain lever) | `Weather.getSunrise/getSunset` (API 3.3) sur la veille, le jour et le lendemain ; position : GPS d'activité, sinon station météo, sinon dernière position gardée |
+| Heures aux bouts de l'arc (lever et coucher, ou coucher puis prochain lever) | `Weather.getSunrise/getSunset` (API 3.3) sur la veille, le jour et le lendemain ; position : météo de moins de trois heures, sinon GPS d'activité s'il a bougé, sinon dernière position gardée |
 | Étages (colonne de gauche) | `ActivityMonitor.getInfo().floorsClimbed` ; « -- » si absent |
 | Pas (colonne du centre) | `ActivityMonitor.getInfo().steps` (nombre seul, sans barre ni objectif) |
 | Récupération (colonne de droite) | `ActivityMonitor.Info.timeToRecovery` (heures) ; « -- » si la montre ne l'expose pas |

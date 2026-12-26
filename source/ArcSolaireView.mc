@@ -80,9 +80,13 @@ class ArcSolaireView extends WatchUi.WatchFace {
     private var _spriteNight = null;
 
     // Sun course: by day sunrise -> sunset, by night last sunset -> next sunrise.
-    // Computed when the current course ends (at sunrise or sunset), not at every update.
+    // Computed when the current course ends (at sunrise or sunset) and every half hour.
     private var _courseStart = null;
     private var _courseEnd = null;
+    // When the course was computed: redone every half hour, to follow a trip.
+    private var _courseAt = 0;
+    private const COURSE_MAX_AGE = 1800;
+    private const WEATHER_MAX_AGE = 10800;
     private var _night = false;
 
     // Heart rate since midnight, resampled to CURVE_POINTS values, at most once a minute.
@@ -636,7 +640,8 @@ class ArcSolaireView extends WatchUi.WatchFace {
     // Night after midnight: yesterday's sunset -> today's sunrise.
     private function updateCourse(now) {
         var t = now.value();
-        if (_courseStart != null && _courseEnd != null && t >= _courseStart.value()
+        if (_courseStart != null && _courseEnd != null && t - _courseAt < COURSE_MAX_AGE
+                && t >= _courseStart.value()
                 && (_night ? t < _courseEnd.value() : t <= _courseEnd.value())) {
             return;
         }
@@ -671,33 +676,64 @@ class ArcSolaireView extends WatchUi.WatchFace {
         if (start != null && finish != null) {
             _courseStart = start;
             _courseEnd = finish;
+            _courseAt = t;
             _night = night;
         }
     }
 
-    // Last known position: activity GPS, then the weather station, then the saved one.
+    // Best known position. A fresh weather report follows the phone, so it wins. Otherwise the
+    // activity GPS, which carries no date, only counts when it moved since we last saw it.
+    // Then the saved position, and as a last resort whatever is available.
     private function location() {
-        var loc = null;
+        var gps = null;
         var info = Activity.getActivityInfo();
         if (info != null && info.currentLocation != null) {
-            loc = info.currentLocation;
+            gps = info.currentLocation;
         }
-        if (loc == null && (Toybox has :Weather)) {
+        var station = null;
+        var fresh = false;
+        if (Toybox has :Weather) {
             var cc = Weather.getCurrentConditions();
             if (cc != null && cc.observationLocationPosition != null) {
-                loc = cc.observationLocationPosition;
+                station = cc.observationLocationPosition;
+                fresh = cc.observationTime != null
+                        && Time.now().value() - cc.observationTime.value() < WEATHER_MAX_AGE;
             }
         }
+        var gpsMoved = gps != null && !samePlace(gps, Application.Storage.getValue("gps"));
+        if (gpsMoved) {
+            savePlace("gps", gps);
+        }
+        var loc = null;
+        if (fresh) {
+            loc = station;
+        } else if (gpsMoved) {
+            loc = gps;
+        } else {
+            var saved = Application.Storage.getValue("loc");
+            if (saved instanceof Array && saved.size() == 2) {
+                return new Position.Location({:latitude => saved[0], :longitude => saved[1], :format => :degrees});
+            }
+            loc = station != null ? station : gps;
+        }
         if (loc != null) {
-            var deg = loc.toDegrees();
-            Application.Storage.setValue("loc", [deg[0], deg[1]]);
-            return loc;
+            savePlace("loc", loc);
         }
-        var saved = Application.Storage.getValue("loc");
-        if (saved instanceof Array && saved.size() == 2) {
-            return new Position.Location({:latitude => saved[0], :longitude => saved[1], :format => :degrees});
+        return loc;
+    }
+
+    private function savePlace(key, loc) {
+        var deg = loc.toDegrees();
+        Application.Storage.setValue(key, [deg[0], deg[1]]);
+    }
+
+    // Within about 100 m of a place kept by savePlace().
+    private function samePlace(loc, saved) {
+        if (!(saved instanceof Array) || saved.size() != 2) {
+            return false;
         }
-        return null;
+        var deg = loc.toDegrees();
+        return (deg[0] - saved[0]).abs() < 0.001 && (deg[1] - saved[1]).abs() < 0.001;
     }
 
     // --- helpers
